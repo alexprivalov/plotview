@@ -1,6 +1,12 @@
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
-qt_add_executable(tst_bridge tst_bridge.cpp)
-target_link_libraries(tst_bridge PRIVATE Qt6::Test plotview_bridge)
-target_compile_options(tst_bridge PRIVATE ${PV_WARNINGS})
-add_test(NAME bridge COMMAND tst_bridge)
+function(pv_test name)
+    qt_add_executable(${name} ${name}.cpp)
+    target_link_libraries(${name} PRIVATE Qt6::Test ${ARGN})
+    target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/app)
+    target_compile_options(${name} PRIVATE ${PV_WARNINGS})
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+pv_test(tst_bridge plotview_bridge)
+pv_test(tst_viewtransform Qt6::Gui)
