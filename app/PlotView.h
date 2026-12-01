@@ -9,7 +9,11 @@
 #include <vector>
 
 #include "ViewTransform.h"
-#include "plotview_bridge/ffi.h"
+
+class QPainter;
+namespace pv {
+struct Job;
+}
 
 // Draws a job: cut paths, travel moves, mm grid, rulers and bounding box. Wheel zooms at the
 // cursor, left-drag pans, F fits. Cuts and travel are cached in an image that is only

@@ -6,6 +6,8 @@
 
 #include <cmath>
 
+#include "plotview_bridge/ffi.h"
+
 namespace {
 
 constexpr int rerenderDelayMs = 80;
@@ -41,6 +43,37 @@ void forEachMultiple(double lo, double hi, double step, F f)
     for (double i = std::ceil(lo / step); i * step <= hi; ++i) {
         f(i * step);
     }
+}
+
+struct GridSteps {
+    double minor; // mm between grid lines / ruler ticks
+    double major; // mm between labelled lines, a multiple of minor
+};
+
+GridSteps gridSteps(double scale)
+{
+    const double minor = gridStep(scale);
+    double major = gridStep(scale, labelSpacingPx);
+    while (!isMultiple(major, minor)) {
+        major *= 2; // e.g. minor 2, major 5 -> 10
+    }
+    return { minor, major };
+}
+
+// Ruler ticks and labels along the painter's x axis, PlotView::rulerSize deep.
+template <typename ToPx>
+void drawTicks(QPainter& p, double fromMm, double toMm, GridSteps steps, ToPx toPx)
+{
+    const double r = PlotView::rulerSize;
+    const double ascent = QFontMetricsF(p.font()).ascent();
+    forEachMultiple(fromMm, toMm, steps.minor, [&](double mm) {
+        const double x = toPx(mm);
+        const bool labelled = isMultiple(mm, steps.major);
+        p.drawLine(QPointF(x, r - (labelled ? r / 2 : r / 5)), QPointF(x, r));
+        if (labelled) {
+            p.drawText(QPointF(x + 2, ascent), QString::number(mm));
+        }
+    });
 }
 
 QPen cosmeticPen(const QColor& color, double width, Qt::PenStyle style = Qt::SolidLine)
@@ -163,18 +196,14 @@ void PlotView::paintEvent(QPaintEvent*)
 void PlotView::drawGrid(QPainter& p) const
 {
     const QRectF world = visibleWorld();
-    const double minor = gridStep(view_.scale);
-    double major = gridStep(view_.scale, labelSpacingPx);
-    while (!isMultiple(major, minor)) {
-        major *= 2; // e.g. minor 2, major 5 -> 10
-    }
-    forEachMultiple(world.left(), world.right(), minor, [&](double x) {
-        p.setPen(isMultiple(x, major) ? majorGridColor : minorGridColor);
+    const GridSteps steps = gridSteps(view_.scale);
+    forEachMultiple(world.left(), world.right(), steps.minor, [&](double x) {
+        p.setPen(isMultiple(x, steps.major) ? majorGridColor : minorGridColor);
         const double sx = view_.toScreen({ x, 0 }).x();
         p.drawLine(QPointF(sx, 0), QPointF(sx, height()));
     });
-    forEachMultiple(world.top(), world.bottom(), minor, [&](double y) {
-        p.setPen(isMultiple(y, major) ? majorGridColor : minorGridColor);
+    forEachMultiple(world.top(), world.bottom(), steps.minor, [&](double y) {
+        p.setPen(isMultiple(y, steps.major) ? majorGridColor : minorGridColor);
         const double sy = view_.toScreen({ 0, y }).y();
         p.drawLine(QPointF(0, sy), QPointF(width(), sy));
     });
@@ -210,39 +239,21 @@ void PlotView::drawRulers(QPainter& p) const
     QFont font = p.font();
     font.setPointSizeF(font.pointSizeF() * 0.8);
     p.setFont(font);
-    const QFontMetricsF fm(font);
     p.setPen(rulerTextColor);
-
     const QRectF world = visibleWorld();
-    const double minor = gridStep(view_.scale);
-    const double major = gridStep(view_.scale, labelSpacingPx);
-    forEachMultiple(world.left(), world.right(), minor, [&](double x) {
-        const double sx = view_.toScreen({ x, 0 }).x();
-        if (sx < r) {
-            return;
-        }
-        const bool labelled = isMultiple(x, major);
-        p.drawLine(QPointF(sx, r - (labelled ? r / 2 : r / 5)), QPointF(sx, r));
-        if (labelled) {
-            p.drawText(QPointF(sx + 2, fm.ascent()), QString::number(x));
-        }
-    });
-    forEachMultiple(world.top(), world.bottom(), minor, [&](double y) {
-        const double sy = view_.toScreen({ 0, y }).y();
-        if (sy < r) {
-            return;
-        }
-        const bool labelled = isMultiple(y, major);
-        p.drawLine(QPointF(r - (labelled ? r / 2 : r / 5), sy), QPointF(r, sy));
-        if (labelled) {
-            p.save();
-            p.translate(fm.ascent(), sy - 2);
-            p.rotate(-90);
-            p.drawText(QPointF(0, 0), QString::number(y));
-            p.restore();
-        }
-    });
-    p.fillRect(QRectF(0, 0, r, r), rulerColor);
+    const GridSteps steps = gridSteps(view_.scale);
+
+    p.save();
+    p.setClipRect(QRectF(r, 0, width() - r, r));
+    drawTicks(p, world.left(), world.right(), steps, [&](double x) { return view_.toScreen({ x, 0 }).x(); });
+    p.restore();
+
+    p.save(); // left ruler: the same ticks along a rotated axis (x points up)
+    p.setClipRect(QRectF(0, r, r, height() - r));
+    p.translate(0, height());
+    p.rotate(-90);
+    drawTicks(p, world.top(), world.bottom(), steps, [&](double y) { return height() - view_.toScreen({ 0, y }).y(); });
+    p.restore();
 }
 
 void PlotView::wheelEvent(QWheelEvent* e)
