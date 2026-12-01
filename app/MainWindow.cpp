@@ -23,6 +23,9 @@ MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent)
     , view_(new PlotView)
     , banner_(new QLabel)
+    , progress_(nullptr)
+    , cancel_(nullptr)
+    , send_(nullptr)
 {
     banner_->setObjectName("errorBanner");
     banner_->setStyleSheet(bannerStyle);
@@ -94,6 +97,12 @@ bool MainWindow::openFile(const QString& path)
     view_->setJob(**job);
     return true;
 }
+
+MainWindow::~MainWindow() = default;
+
+void MainWindow::startSend(const QString&) { }
+
+void MainWindow::finishSend() { }
 
 void MainWindow::showError(const QString& message)
 {
