@@ -36,9 +36,9 @@ pub fn parse(src: &[u8]) -> Result<Job, ParseError> {
 }
 
 const UNITS_PER_MM: f64 = 40.0;
-/// HP-GL/2 integer range.
-const MIN: i64 = -(1 << 30);
+/// HP-GL/2 integer range is symmetric: ±(2^30 - 1).
 const MAX: i64 = (1 << 30) - 1;
+const MIN: i64 = -MAX;
 
 struct Scanner<'a> {
     src: &'a [u8],
@@ -348,9 +348,9 @@ mod tests {
 
     #[test]
     fn range_limits() {
-        ok("PD1073741823,-1073741824;");
+        ok("PD1073741823,-1073741823;");
+        assert_eq!(err("PD0,-1073741824;"), (ErrorKind::OutOfRange, 4));
         assert_eq!(err("PD1073741824,0;"), (ErrorKind::OutOfRange, 2));
-        assert_eq!(err("PD0,-1073741825;"), (ErrorKind::OutOfRange, 4));
         assert_eq!(
             err("PD99999999999999999999999,0;"),
             (ErrorKind::OutOfRange, 2)
