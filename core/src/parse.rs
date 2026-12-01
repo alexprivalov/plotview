@@ -434,6 +434,10 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{name}: {e}"));
             assert!(!job.cuts.is_empty(), "{name}");
         }
+        let big = parse(&std::fs::read(dir.join("big.plt")).unwrap()).unwrap();
+        let segments: usize = big.cuts.iter().map(|c| c.len() - 1).sum();
+        assert!(segments >= 50_000, "big.plt has {segments} segments");
+
         let broken = std::fs::read(dir.join("broken.plt")).unwrap();
         assert_eq!(parse(&broken).unwrap_err().offset, 9);
     }
