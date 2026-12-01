@@ -1,0 +1,12 @@
+[package]
+name = "plotview_core"
+version = "0.1.0"
+edition = "2021"
+description = "HPGL parser and simulated cutter sender for plotview"
+license = "MIT"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+cxx = "1.0"
