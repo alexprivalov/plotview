@@ -49,8 +49,8 @@ pub fn parse(src: &[u8]) -> Result<Job, ParseError> {
 const UNITS_PER_MM: f64 = 40.0;
 /// HP-GL/2 integer range is symmetric: ±(2^30 - 1).
 const MAX: i32 = (1 << 30) - 1;
-const TERMINATOR: u8 = b';';
-const SEPARATOR: u8 = b',';
+pub(crate) const TERMINATOR: u8 = b';';
+pub(crate) const SEPARATOR: u8 = b',';
 
 struct Scanner<'a> {
     src: &'a [u8],

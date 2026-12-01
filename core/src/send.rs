@@ -1,9 +1,10 @@
 //! Sending a job to a (simulated) cutter in small chunks.
 
 use std::io::{self, Write};
+use std::thread;
 use std::time::Duration;
 
-use crate::parse::{Cmd, Job};
+use crate::parse::{Cmd, Job, Op, SEPARATOR, TERMINATOR};
 
 /// Largest single write. Commands are never split across chunks.
 pub const CHUNK_SIZE: usize = 256;
@@ -13,17 +14,77 @@ pub const CHUNK_SIZE: usize = 256;
 /// `progress(sent, total)` (bytes) is called after each chunk. `cancelled()` is checked before
 /// each chunk; on cancel "PU;" is written so the knife lifts, and `Ok(false)` is returned.
 pub fn send(
-    _job: &Job,
-    _out: &mut impl Write,
-    _delay: Duration,
-    _cancelled: impl Fn() -> bool,
-    _progress: impl FnMut(usize, usize),
+    job: &Job,
+    out: &mut impl Write,
+    delay: Duration,
+    cancelled: impl Fn() -> bool,
+    mut progress: impl FnMut(usize, usize),
 ) -> io::Result<bool> {
-    todo!()
+    let chunks = chunks(&job.cmds);
+    let total = chunks.iter().map(Vec::len).sum();
+    let mut sent = 0;
+    for (i, chunk) in chunks.iter().enumerate() {
+        if i > 0 {
+            thread::sleep(delay);
+        }
+        if cancelled() {
+            let pen_up = serialize(&Cmd {
+                op: Op::Pu,
+                params: Vec::new(),
+            })
+            .concat();
+            out.write_all(pen_up.as_bytes())?;
+            out.flush()?;
+            return Ok(false);
+        }
+        out.write_all(chunk)?;
+        out.flush()?;
+        sent += chunk.len();
+        progress(sent, total);
+    }
+    Ok(true)
 }
 
-fn chunks(_cmds: &[Cmd]) -> Vec<Vec<u8>> {
-    todo!()
+/// Whole commands packed greedily into chunks of at most [`CHUNK_SIZE`] bytes.
+fn chunks(cmds: &[Cmd]) -> Vec<Vec<u8>> {
+    let mut chunks = Vec::new();
+    let mut chunk = Vec::new();
+    for text in cmds.iter().flat_map(serialize) {
+        if chunk.len() + text.len() > CHUNK_SIZE {
+            chunks.push(std::mem::take(&mut chunk));
+        }
+        chunk.extend_from_slice(text.as_bytes());
+    }
+    if !chunk.is_empty() {
+        chunks.push(chunk);
+    }
+    chunks
+}
+
+/// HPGL for `cmd`. A coordinate list too long for one chunk becomes several commands of the
+/// same op, which means the same: "PD a,b,c,d;" == "PD a,b;PD c,d;".
+fn serialize(cmd: &Cmd) -> Vec<String> {
+    let (sep, end) = (SEPARATOR as char, TERMINATOR as char);
+    let mnemonic = cmd.op.to_string();
+    let mut commands = Vec::new();
+    let mut text = mnemonic.clone();
+    // A coordinate pair, or SP's single pen number.
+    for group in cmd.params.chunks(2) {
+        let item = match group {
+            [x, y] => format!("{x}{sep}{y}"),
+            single => single[0].to_string(),
+        };
+        let has_params = text.len() > mnemonic.len();
+        if text.len() + usize::from(has_params) + item.len() + 1 > CHUNK_SIZE {
+            commands.push(format!("{text}{end}"));
+            text = mnemonic.clone();
+        } else if has_params {
+            text.push(sep);
+        }
+        text += &item;
+    }
+    commands.push(format!("{text}{end}"));
+    commands
 }
 
 #[cfg(test)]
