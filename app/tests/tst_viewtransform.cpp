@@ -60,11 +60,11 @@ private slots:
     {
         ViewTransform t = sample();
         for (int i = 0; i < 100; ++i) {
-            t.zoomAt({}, 10);
+            t.zoomAt({ }, 10);
         }
         QCOMPARE(t.scale, ViewTransform::maxScale);
         for (int i = 0; i < 100; ++i) {
-            t.zoomAt({}, 0.1);
+            t.zoomAt({ }, 0.1);
         }
         QCOMPARE(t.scale, ViewTransform::minScale);
     }
