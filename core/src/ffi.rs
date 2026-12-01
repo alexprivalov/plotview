@@ -66,9 +66,6 @@ mod bridge {
         fn bbox(self: &Job) -> Rect;
         /// Blocks until done; call from a worker thread. Returns false if cancelled.
         fn send(self: &Job, sink: Pin<&mut Sink>, chunk_delay_ms: u32) -> Result<bool>;
-
-        /// Crate version, e.g. "0.1.0".
-        fn version() -> &'static str;
     }
 
     unsafe extern "C++" {
@@ -156,8 +153,4 @@ impl io::Write for SinkWriter<'_, '_> {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
-}
-
-fn version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
 }
