@@ -16,6 +16,7 @@ jobs:
         with:
           version: 6.8.3  # newest aqt can install; 6.11+ moved to a repo layout aqt can't read
           cache: true
+      - run: cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings
       - run: cmake -S . -B build
       - run: cmake --build build --config Release
       - run: ctest --test-dir build -C Release --output-on-failure

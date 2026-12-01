@@ -10,6 +10,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Debug on MSVC would mix it with Qt's debug CRT; use RelWithDebInfo instead.
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
 
+# Warnings as errors for our own targets only (not Qt or cxx-generated code).
+if(MSVC)
+    set(PV_WARNINGS /W4 /WX)
+else()
+    set(PV_WARNINGS -Wall -Wextra -Werror)
+endif()
+
 include(FetchContent)
 FetchContent_Declare(Corrosion
     GIT_REPOSITORY https://github.com/corrosion-rs/corrosion.git

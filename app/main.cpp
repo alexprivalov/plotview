@@ -3,7 +3,8 @@
 
 #include "plotview_bridge/ffi.h"
 
-int main(int argc, char* argv[]) {
+int main(int argc, char* argv[])
+{
     QApplication app(argc, argv);
     QMainWindow w;
     const auto v = pv::version();
