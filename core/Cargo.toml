@@ -10,3 +10,4 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 cxx = "1.0"
+strum = { version = "0.28.0", features = ["derive"] }

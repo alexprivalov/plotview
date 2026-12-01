@@ -12,10 +12,21 @@ impl Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
+/// Supported commands; `Display`/`FromStr` use the HPGL mnemonic ("PD").
+#[derive(Debug, Clone, Copy, PartialEq, strum::Display, strum::EnumString)]
+#[strum(serialize_all = "UPPERCASE", ascii_case_insensitive)]
+pub enum Op {
+    In,
+    Sp,
+    Pu,
+    Pd,
+    Pa,
+}
+
 /// A parsed command, kept for re-serialization on send. Coordinates in plotter units.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cmd {
-    pub name: &'static str,
+    pub op: Op,
     pub params: Vec<i32>,
 }
 
@@ -100,32 +111,26 @@ impl Scanner<'_> {
         if !self.at_mnemonic() {
             return Err(self.error(ErrorKind::Syntax, start, "expected a command"));
         }
-        let mnemonic = &self.src[start..start + 2];
-        let name = match mnemonic.to_ascii_uppercase().as_slice() {
-            b"IN" => "IN",
-            b"SP" => "SP",
-            b"PU" => "PU",
-            b"PD" => "PD",
-            b"PA" => "PA",
-            _ => {
-                let what = format!("unknown command '{}'", String::from_utf8_lossy(mnemonic));
-                return Err(self.error(ErrorKind::UnknownCommand, start, what));
-            }
+        // Two ASCII letters (checked above), so always valid UTF-8.
+        let mnemonic = std::str::from_utf8(&self.src[start..start + 2]).unwrap_or_default();
+        let Ok(op) = mnemonic.parse::<Op>() else {
+            let what = format!("unknown command '{mnemonic}'");
+            return Err(self.error(ErrorKind::UnknownCommand, start, what));
         };
         self.pos += 2;
         let params = self.params()?;
         let n = params.len();
-        match name {
-            "IN" if n > 0 => Err(self.error(ErrorKind::Syntax, start, "IN takes no parameters")),
-            "SP" if n > 1 => Err(self.error(ErrorKind::Syntax, start, "SP takes one parameter")),
-            "SP" if params.first().is_some_and(|&p| p < 0) => {
+        match op {
+            Op::In if n > 0 => Err(self.error(ErrorKind::Syntax, start, "IN takes no parameters")),
+            Op::Sp if n > 1 => Err(self.error(ErrorKind::Syntax, start, "SP takes one parameter")),
+            Op::Sp if params.first().is_some_and(|&p| p < 0) => {
                 Err(self.error(ErrorKind::OutOfRange, start, "negative pen number"))
             }
-            "PU" | "PD" | "PA" if n % 2 == 1 => {
-                let what = format!("{name} has an odd number of coordinates ({n})");
+            Op::Pu | Op::Pd | Op::Pa if n % 2 == 1 => {
+                let what = format!("{op} has an odd number of coordinates ({n})");
                 Err(self.error(ErrorKind::OddCoordinates, start, what))
             }
-            _ => Ok(Cmd { name, params }),
+            _ => Ok(Cmd { op, params }),
         }
     }
 
@@ -183,11 +188,12 @@ impl Job {
         let mut pos = (0, 0);
         let mut pen_down = false;
         for cmd in &cmds {
-            match cmd.name {
-                "IN" => (pos, pen_down) = ((0, 0), false),
-                "PU" => pen_down = false,
-                "PD" => pen_down = true,
-                _ => {} // PA keeps the pen state; SP is only recorded (1 param: no pairs below)
+            match cmd.op {
+                Op::In => (pos, pen_down) = ((0, 0), false),
+                Op::Pu => pen_down = false,
+                Op::Pd => pen_down = true,
+                Op::Pa => {}        // keeps the pen state
+                Op::Sp => continue, // only recorded
             }
             if !pen_down {
                 job.end_cut(&mut cut);
@@ -329,8 +335,8 @@ mod tests {
     #[test]
     fn keeps_commands_for_sending() {
         let j = ok("IN;SP2;PD40,-40;");
-        let names: Vec<_> = j.cmds.iter().map(|c| c.name).collect();
-        assert_eq!(names, ["IN", "SP", "PD"]);
+        let ops: Vec<_> = j.cmds.iter().map(|c| c.op).collect();
+        assert_eq!(ops, [Op::In, Op::Sp, Op::Pd]);
         assert_eq!(j.cmds[1].params, [2]);
         assert_eq!(j.cmds[2].params, [40, -40]);
     }
