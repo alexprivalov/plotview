@@ -4,6 +4,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0 CACHE STRING "")
 set(CMAKE_BUILD_TYPE Release CACHE STRING "")  # before project(): MSVC defaults to Debug
 project(plotview LANGUAGES CXX)
 
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON) # for clangd
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Rust always links the release CRT (/MD), so all C++ uses it too.
