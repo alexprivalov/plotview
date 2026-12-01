@@ -13,11 +13,12 @@ Opens an HPGL plotter file, draws it, and "sends" it to a simulated vinyl cutter
 | | macOS | Windows |
 |---|---|---|
 | C++23 compiler | Xcode 16+ (Apple clang 17 tested) | Visual Studio 2022 Build Tools (MSVC 19.44 tested) |
-| Rust | stable via rustup | stable via rustup (MSVC toolchain) |
+| Rust | rustup | rustup (MSVC toolchain) |
 | CMake ≥ 3.24, Ninja | Homebrew | winget |
 | Qt 6 (Widgets, Concurrent, Test) | Homebrew (6.11 tested) | aqtinstall (6.10.1 tested) |
 
-Corrosion and cxx are fetched by the build; the first build also compiles `cxxbridge` (~1 min).
+The Rust version is pinned in `rust-toolchain.toml`; rustup installs it on first use. Corrosion and
+cxx are fetched by the build; the first build also compiles `cxxbridge` (~1 min).
 
 ## macOS
 

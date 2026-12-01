@@ -205,8 +205,8 @@ impl Job {
             if !pen_down {
                 job.end_cut(std::mem::take(&mut cut));
             }
-            for xy in cmd.params.chunks_exact(2) {
-                let to = (xy[0], xy[1]);
+            for &[x, y] in cmd.params.as_chunks::<2>().0 {
+                let to = (x, y);
                 if pen_down {
                     if cut.is_empty() {
                         cut.push(mm(pos));

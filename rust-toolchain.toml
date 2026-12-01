@@ -1,0 +1,4 @@
+# Same Rust locally and in CI, so new lints arrive on purpose. rustup installs it automatically.
+[toolchain]
+channel = "1.100"
+components = ["clippy", "rustfmt"]
