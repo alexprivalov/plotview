@@ -416,6 +416,29 @@ mod tests {
     }
 
     #[test]
+    fn samples() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples");
+        let files = [
+            "square.plt",
+            "two-shapes.plt",
+            "vk2bea/cassini.plt",
+            "vk2bea/dsn-antenna.plt",
+        ];
+        let more = [
+            "vk2bea/space-shuttle.plt",
+            "vk2bea/hp-logo.plt",
+            "vk2bea/tektronix.plt",
+        ];
+        for name in files.iter().chain(&more) {
+            let job = parse(&std::fs::read(dir.join(name)).unwrap())
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(!job.cuts.is_empty(), "{name}");
+        }
+        let broken = std::fs::read(dir.join("broken.plt")).unwrap();
+        assert_eq!(parse(&broken).unwrap_err().offset, 9);
+    }
+
+    #[test]
     fn random_bytes_never_panic() {
         let alphabet = b"INSPUDAZ0123456789-+,; \n.x";
         let mut seed = 0x2545_f491_4f6c_dd1du64;
