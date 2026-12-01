@@ -28,6 +28,7 @@ if(APPLE)
     corrosion_set_env_vars(plotview_core MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET})
 endif()
 corrosion_add_cxxbridge(plotview_bridge CRATE plotview_core FILES ffi.rs)
+target_include_directories(plotview_bridge PUBLIC core/include)
 
 enable_testing()
 add_test(NAME core COMMAND cargo test --release --manifest-path ${CMAKE_SOURCE_DIR}/core/Cargo.toml)
