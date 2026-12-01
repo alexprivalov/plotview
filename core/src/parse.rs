@@ -48,8 +48,9 @@ pub fn parse(src: &[u8]) -> Result<Job, ParseError> {
 
 const UNITS_PER_MM: f64 = 40.0;
 /// HP-GL/2 integer range is symmetric: ±(2^30 - 1).
-const MAX: i64 = (1 << 30) - 1;
-const MIN: i64 = -MAX;
+const MAX: i32 = (1 << 30) - 1;
+const TERMINATOR: u8 = b';';
+const SEPARATOR: u8 = b',';
 
 struct Scanner<'a> {
     src: &'a [u8],
@@ -73,7 +74,7 @@ impl Scanner<'_> {
 
     /// Whitespace and empty commands (lone ';') between commands.
     fn skip_separators(&mut self) {
-        self.skip_while(|c| c.is_ascii_whitespace() || c == b';');
+        self.skip_while(|c| c.is_ascii_whitespace() || c == TERMINATOR);
     }
 
     fn error(&self, kind: ErrorKind, offset: usize, what: impl Display) -> ParseError {
@@ -101,7 +102,8 @@ impl Scanner<'_> {
     }
 
     fn missing_terminator(&self) -> ParseError {
-        self.error(ErrorKind::MissingTerminator, self.pos, "missing ';'")
+        let what = format!("missing '{}'", TERMINATOR as char);
+        self.error(ErrorKind::MissingTerminator, self.pos, what)
     }
 
     fn commands(mut self) -> Result<Vec<Cmd>, ParseError> {
@@ -149,13 +151,13 @@ impl Scanner<'_> {
         self.skip_whitespace();
         loop {
             match self.peek() {
-                Some(b';') => {
+                Some(TERMINATOR) => {
                     self.pos += 1;
                     return Ok(params);
                 }
                 None => return Err(self.missing_terminator()),
                 Some(_) if self.at_mnemonic() => return Err(self.missing_terminator()),
-                Some(b',') if !params.is_empty() => {
+                Some(SEPARATOR) if !params.is_empty() => {
                     self.pos += 1;
                     self.skip_whitespace();
                     params.push(self.number()?);
@@ -169,24 +171,20 @@ impl Scanner<'_> {
 
     fn number(&mut self) -> Result<i32, ParseError> {
         let start = self.pos;
-        let negative = self.peek() == Some(b'-');
         if matches!(self.peek(), Some(b'-' | b'+')) {
             self.pos += 1;
         }
         let digits = self.pos;
-        let mut value: i64 = 0;
-        while let Some(c @ b'0'..=b'9') = self.peek() {
-            value = (value * 10 + i64::from(c - b'0')).min(MAX + 2); // saturate: no overflow
-            self.pos += 1;
-        }
+        self.skip_while(|c| c.is_ascii_digit());
         if self.pos == digits {
             return Err(self.unexpected());
         }
-        let value = if negative { -value } else { value };
-        if !(MIN..=MAX).contains(&value) {
-            return Err(self.error(ErrorKind::OutOfRange, start, "number out of range"));
-        }
-        Ok(value as i32)
+        // Sign and ASCII digits only: valid UTF-8, and parse fails only on i32 overflow.
+        let text = std::str::from_utf8(&self.src[start..self.pos]).unwrap_or_default();
+        text.parse::<i32>()
+            .ok()
+            .filter(|v| (-MAX..=MAX).contains(v))
+            .ok_or_else(|| self.error(ErrorKind::OutOfRange, start, "number out of range"))
     }
 }
 
@@ -205,7 +203,7 @@ impl Job {
                 Op::Sp => continue, // only recorded
             }
             if !pen_down {
-                job.end_cut(&mut cut);
+                job.end_cut(std::mem::take(&mut cut));
             }
             for xy in cmd.params.chunks_exact(2) {
                 let to = (xy[0], xy[1]);
@@ -220,7 +218,7 @@ impl Job {
                 pos = to;
             }
         }
-        job.end_cut(&mut cut);
+        job.end_cut(cut);
         job.bbox = job.cuts.iter().flatten().fold(None, |b: Option<Rect>, p| {
             let b = b.unwrap_or(Rect { min: *p, max: *p });
             Some(Rect {
@@ -238,11 +236,11 @@ impl Job {
         job
     }
 
-    fn end_cut(&mut self, cut: &mut Vec<Point>) {
+    /// A single point draws nothing.
+    fn end_cut(&mut self, cut: Vec<Point>) {
         if cut.len() >= 2 {
-            self.cuts.push(std::mem::take(cut));
+            self.cuts.push(cut);
         }
-        cut.clear();
     }
 }
 
