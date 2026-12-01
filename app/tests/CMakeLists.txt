@@ -13,3 +13,9 @@ pv_test(tst_bridge plotview_bridge)
 pv_test(tst_viewtransform Qt6::Gui)
 pv_test(tst_plotview plotview_ui)
 pv_test(tst_mainwindow plotview_ui)
+
+# Benchmarks: not run by ctest.
+qt_add_executable(bench_plotview bench_plotview.cpp)
+target_link_libraries(bench_plotview PRIVATE Qt6::Test plotview_ui)
+target_compile_definitions(bench_plotview PRIVATE PV_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/samples")
+target_compile_options(bench_plotview PRIVATE ${PV_WARNINGS})
