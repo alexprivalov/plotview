@@ -32,9 +32,18 @@ protected:
     void wheelEvent(QWheelEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
 
 private:
+    void viewChanged(); // repaint now from the scaled cache, re-render when idle
+    void renderCache();
+    QRectF visibleWorld() const;
+    void drawGrid(QPainter& p) const;
+    void drawBoundingBox(QPainter& p) const;
+    void drawRulers(QPainter& p) const;
+
     struct Cut {
         QPolygonF points; // mm
         QRectF bounds;
@@ -42,7 +51,7 @@ private:
 
     std::vector<Cut> cuts_;
     std::vector<QLineF> travel_; // mm
-    QRectF bbox_; // mm, Y up; null if no cuts
+    QRectF bbox_; // mm, Y up; valid only if cuts_ isn't empty
     bool showTravel_ = true;
 
     ViewTransform view_;

@@ -25,6 +25,13 @@ bool near(QPointF a, QPointF b) { return std::abs(a.x() - b.x()) < 1e-6 && std::
 
 bool isDark(QColor c) { return c.lightness() < 100; }
 
+// The device pixel containing logical point p.
+QColor pixelAt(const QImage& img, QPointF p)
+{
+    const qreal dpr = img.devicePixelRatio();
+    return img.pixelColor(int(std::floor(p.x() * dpr)), int(std::floor(p.y() * dpr)));
+}
+
 } // namespace
 
 class TestPlotView : public QObject {
@@ -87,18 +94,17 @@ private slots:
     void drawsCutsAndTravel()
     {
         const ViewTransform& t = view_.view();
-        const QPoint cut = t.toScreen({ 100, 10 }).toPoint(); // square's bottom edge
-        const QPoint inside = t.toScreen({ 100, 35 }).toPoint(); // inside the square
+        const QPointF cut = t.toScreen({ 100, 10 }); // square's bottom edge
+        const QPointF inside = t.toScreen({ 100, 35 });
 
         const QImage withTravel = view_.grab().toImage();
-        const qreal dpr = withTravel.devicePixelRatio();
-        QVERIFY(isDark(withTravel.pixelColor(cut * dpr)));
-        QVERIFY(!isDark(withTravel.pixelColor(inside * dpr)));
+        QVERIFY(isDark(pixelAt(withTravel, cut)));
+        QVERIFY(!isDark(pixelAt(withTravel, inside)));
 
         view_.setShowTravel(false);
         const QImage withoutTravel = view_.grab().toImage();
         QVERIFY(withoutTravel != withTravel); // travel is dashed: compare images, not a pixel
-        QVERIFY(isDark(withoutTravel.pixelColor(cut * dpr)));
+        QVERIFY(isDark(pixelAt(withoutTravel, cut)));
         view_.setShowTravel(true);
     }
 };
