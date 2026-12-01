@@ -1,0 +1,3 @@
+# HPGL byte offsets are data: never convert line endings (Windows checkouts use autocrlf).
+*.plt  -text
+*.hpgl -text

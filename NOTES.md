@@ -32,3 +32,6 @@ Where it was wrong:
 - **Grid vs ruler steps**: fixed the major step in the grid but not the rulers, so labels and bold
   lines could disagree. Caught reviewing the duplicated ruler code.
 - **Bounding box over cuts**: drawn last, hiding the outer cut lines. Caught by a pixel test.
+- **Line endings**: didn't foresee git's `autocrlf` on Windows rewriting `\n` to `\r\n` in sample
+  files, which shifts byte offsets. Caught by CI on Windows (the local Windows build used `tar`);
+  fixed with `.gitattributes`.
