@@ -1,6 +1,5 @@
 #include "PlotView.h"
 
-#include <QKeyEvent>
 #include <QPainter>
 #include <QWheelEvent>
 
@@ -115,6 +114,14 @@ void PlotView::setJob(const pv::Job& job)
     }
     const pv::Rect box = job.bbox();
     bbox_ = QRectF(toQt(box.min), toQt(box.max));
+    fitToWindow();
+    cache_ = { };
+}
+
+void PlotView::clear()
+{
+    cuts_.clear();
+    travel_.clear();
     fitToWindow();
     cache_ = { };
 }
@@ -280,15 +287,6 @@ void PlotView::mouseMoveEvent(QMouseEvent* e)
 }
 
 void PlotView::mouseReleaseEvent(QMouseEvent*) { unsetCursor(); }
-
-void PlotView::keyPressEvent(QKeyEvent* e)
-{
-    if (e->key() == Qt::Key_F) {
-        fitToWindow();
-    } else {
-        QWidget::keyPressEvent(e);
-    }
-}
 
 void PlotView::resizeEvent(QResizeEvent*)
 {

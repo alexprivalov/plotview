@@ -20,4 +20,5 @@ private:
 
     PlotView* view_;
     QLabel* banner_;
+    QString lastDir_; // for the Open dialog
 };

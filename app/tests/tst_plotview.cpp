@@ -79,14 +79,13 @@ private slots:
         QVERIFY(near(view_.view().toScreen({ 10, 10 }), before + QPointF(30, -20)));
     }
 
-    void keyFRefits()
+    void fitToWindowRestoresFit()
     {
         const ViewTransform fitted = view_.view();
-        QTest::mouseClick(&view_, Qt::LeftButton);
         QWheelEvent wheel({ 10, 10 }, { }, { }, { 0, -480 }, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
         QApplication::sendEvent(&view_, &wheel);
         QVERIFY(view_.view().scale != fitted.scale);
-        QTest::keyClick(&view_, Qt::Key_F);
+        view_.fitToWindow();
         QCOMPARE(view_.view().scale, fitted.scale);
         QVERIFY(near(view_.view().offset, fitted.offset));
     }

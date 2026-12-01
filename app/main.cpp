@@ -1,15 +1,14 @@
 #include <QApplication>
-#include <QMainWindow>
 
-#include "plotview_bridge/ffi.h"
+#include "MainWindow.h"
 
 int main(int argc, char* argv[])
 {
     QApplication app(argc, argv);
-    QMainWindow w;
-    const auto v = pv::version();
-    w.setWindowTitle(QStringLiteral("plotview %1").arg(QString::fromUtf8(v.data(), qsizetype(v.size()))));
-    w.resize(1000, 700);
-    w.show();
+    MainWindow window;
+    if (const QStringList args = app.arguments(); args.size() > 1) {
+        window.openFile(args[1]);
+    }
+    window.show();
     return app.exec();
 }

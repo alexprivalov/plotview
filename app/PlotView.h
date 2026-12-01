@@ -16,7 +16,7 @@ struct Job;
 }
 
 // Draws a job: cut paths, travel moves, mm grid, rulers and bounding box. Wheel zooms at the
-// cursor, left-drag pans, F fits. Cuts and travel are cached in an image that is only
+// cursor, left-drag pans. Cuts and travel are cached in an image that is only
 // re-rendered once the view stops changing.
 class PlotView : public QWidget {
     Q_OBJECT
@@ -27,6 +27,7 @@ public:
     explicit PlotView(QWidget* parent = nullptr);
 
     void setJob(const pv::Job& job); // copies the geometry and fits it
+    void clear();
     void setShowTravel(bool show);
     void fitToWindow();
     const ViewTransform& view() const { return view_; }
@@ -37,7 +38,6 @@ protected:
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
-    void keyPressEvent(QKeyEvent*) override;
     void resizeEvent(QResizeEvent*) override;
 
 private:
