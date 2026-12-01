@@ -30,4 +30,5 @@ endif()
 corrosion_add_cxxbridge(plotview_bridge CRATE plotview_core FILES ffi.rs)
 
 enable_testing()
+add_test(NAME core COMMAND cargo test --release --manifest-path ${CMAKE_SOURCE_DIR}/core/Cargo.toml)
 add_subdirectory(app)

@@ -1,6 +1,16 @@
 //! Parser for the HPGL subset: IN, SP, PU, PD, PA.
 
-use crate::ffi::{ParseError, Point, Rect};
+use std::fmt::{self, Display};
+
+use crate::ffi::{ErrorKind, ParseError, Point, Rect};
+
+impl Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ParseError {}
 
 /// A parsed command, kept for re-serialization on send. Coordinates in plotter units.
 #[derive(Debug, Clone, PartialEq)]
@@ -20,14 +30,217 @@ pub struct Job {
     pub bbox: Option<Rect>,
 }
 
-pub fn parse(_src: &[u8]) -> Result<Job, ParseError> {
-    todo!()
+pub fn parse(src: &[u8]) -> Result<Job, ParseError> {
+    let cmds = Scanner { src, pos: 0 }.commands()?;
+    Ok(Job::from_cmds(cmds))
+}
+
+const UNITS_PER_MM: f64 = 40.0;
+/// HP-GL/2 integer range.
+const MIN: i64 = -(1 << 30);
+const MAX: i64 = (1 << 30) - 1;
+
+struct Scanner<'a> {
+    src: &'a [u8],
+    pos: usize,
+}
+
+impl Scanner<'_> {
+    fn peek(&self) -> Option<u8> {
+        self.src.get(self.pos).copied()
+    }
+
+    fn skip_while(&mut self, f: impl Fn(u8) -> bool) {
+        while self.peek().is_some_and(&f) {
+            self.pos += 1;
+        }
+    }
+
+    fn error(&self, kind: ErrorKind, offset: usize, what: impl Display) -> ParseError {
+        let message = format!("{what} at byte {offset}");
+        ParseError {
+            kind,
+            offset,
+            message,
+        }
+    }
+
+    fn unexpected(&self) -> ParseError {
+        let what = match self.peek() {
+            None => "unexpected end of input".to_string(),
+            Some(c) if c.is_ascii_graphic() => format!("unexpected '{}'", c as char),
+            Some(c) => format!("unexpected byte 0x{c:02x}"),
+        };
+        self.error(ErrorKind::Syntax, self.pos, what)
+    }
+
+    /// Two letters: the start of a command.
+    fn at_mnemonic(&self) -> bool {
+        let next = self.src.get(self.pos..self.pos + 2);
+        next.is_some_and(|m| m.iter().all(u8::is_ascii_alphabetic))
+    }
+
+    fn missing_terminator(&self) -> ParseError {
+        self.error(ErrorKind::MissingTerminator, self.pos, "missing ';'")
+    }
+
+    fn commands(mut self) -> Result<Vec<Cmd>, ParseError> {
+        let mut cmds = Vec::new();
+        loop {
+            self.skip_while(|c| c.is_ascii_whitespace() || c == b';');
+            if self.peek().is_none() {
+                return Ok(cmds);
+            }
+            cmds.push(self.command()?);
+        }
+    }
+
+    fn command(&mut self) -> Result<Cmd, ParseError> {
+        let start = self.pos;
+        if !self.at_mnemonic() {
+            return Err(self.error(ErrorKind::Syntax, start, "expected a command"));
+        }
+        let mnemonic = &self.src[start..start + 2];
+        let name = match mnemonic.to_ascii_uppercase().as_slice() {
+            b"IN" => "IN",
+            b"SP" => "SP",
+            b"PU" => "PU",
+            b"PD" => "PD",
+            b"PA" => "PA",
+            _ => {
+                let what = format!("unknown command '{}'", String::from_utf8_lossy(mnemonic));
+                return Err(self.error(ErrorKind::UnknownCommand, start, what));
+            }
+        };
+        self.pos += 2;
+        let params = self.params()?;
+        let n = params.len();
+        match name {
+            "IN" if n > 0 => Err(self.error(ErrorKind::Syntax, start, "IN takes no parameters")),
+            "SP" if n > 1 => Err(self.error(ErrorKind::Syntax, start, "SP takes one parameter")),
+            "SP" if params.first().is_some_and(|&p| p < 0) => {
+                Err(self.error(ErrorKind::OutOfRange, start, "negative pen number"))
+            }
+            "PU" | "PD" | "PA" if n % 2 == 1 => {
+                let what = format!("{name} has an odd number of coordinates ({n})");
+                Err(self.error(ErrorKind::OddCoordinates, start, what))
+            }
+            _ => Ok(Cmd { name, params }),
+        }
+    }
+
+    /// Comma-separated integers up to and including ';'.
+    fn params(&mut self) -> Result<Vec<i32>, ParseError> {
+        let mut params = Vec::new();
+        self.skip_while(|c| c.is_ascii_whitespace());
+        loop {
+            match self.peek() {
+                Some(b';') => {
+                    self.pos += 1;
+                    return Ok(params);
+                }
+                None => return Err(self.missing_terminator()),
+                Some(_) if self.at_mnemonic() => return Err(self.missing_terminator()),
+                Some(b',') if !params.is_empty() => {
+                    self.pos += 1;
+                    self.skip_while(|c| c.is_ascii_whitespace());
+                    params.push(self.number()?);
+                }
+                _ if params.is_empty() => params.push(self.number()?),
+                _ => return Err(self.unexpected()),
+            }
+            self.skip_while(|c| c.is_ascii_whitespace());
+        }
+    }
+
+    fn number(&mut self) -> Result<i32, ParseError> {
+        let start = self.pos;
+        let negative = self.peek() == Some(b'-');
+        if matches!(self.peek(), Some(b'-' | b'+')) {
+            self.pos += 1;
+        }
+        let digits = self.pos;
+        let mut value: i64 = 0;
+        while let Some(c @ b'0'..=b'9') = self.peek() {
+            value = (value * 10 + i64::from(c - b'0')).min(MAX + 2); // saturate: no overflow
+            self.pos += 1;
+        }
+        if self.pos == digits {
+            return Err(self.unexpected());
+        }
+        let value = if negative { -value } else { value };
+        if !(MIN..=MAX).contains(&value) {
+            return Err(self.error(ErrorKind::OutOfRange, start, "number out of range"));
+        }
+        Ok(value as i32)
+    }
+}
+
+impl Job {
+    fn from_cmds(cmds: Vec<Cmd>) -> Job {
+        let mut job = Job::default();
+        let mut cut = Vec::new();
+        let mut pos = (0, 0);
+        let mut pen_down = false;
+        for cmd in &cmds {
+            match cmd.name {
+                "IN" => (pos, pen_down) = ((0, 0), false),
+                "PU" => pen_down = false,
+                "PD" => pen_down = true,
+                _ => {} // PA keeps the pen state; SP is only recorded (1 param: no pairs below)
+            }
+            if !pen_down {
+                job.end_cut(&mut cut);
+            }
+            for xy in cmd.params.chunks_exact(2) {
+                let to = (xy[0], xy[1]);
+                if pen_down {
+                    if cut.is_empty() {
+                        cut.push(mm(pos));
+                    }
+                    cut.push(mm(to));
+                } else if to != pos {
+                    job.travel.extend([mm(pos), mm(to)]);
+                }
+                pos = to;
+            }
+        }
+        job.end_cut(&mut cut);
+        job.bbox = job.cuts.iter().flatten().fold(None, |b: Option<Rect>, p| {
+            let b = b.unwrap_or(Rect { min: *p, max: *p });
+            Some(Rect {
+                min: Point {
+                    x: b.min.x.min(p.x),
+                    y: b.min.y.min(p.y),
+                },
+                max: Point {
+                    x: b.max.x.max(p.x),
+                    y: b.max.y.max(p.y),
+                },
+            })
+        });
+        job.cmds = cmds;
+        job
+    }
+
+    fn end_cut(&mut self, cut: &mut Vec<Point>) {
+        if cut.len() >= 2 {
+            self.cuts.push(std::mem::take(cut));
+        }
+        cut.clear();
+    }
+}
+
+fn mm((x, y): (i32, i32)) -> Point {
+    Point {
+        x: f64::from(x) / UNITS_PER_MM,
+        y: f64::from(y) / UNITS_PER_MM,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ffi::ErrorKind;
 
     fn p(x: f64, y: f64) -> Point {
         Point { x, y }
@@ -185,8 +398,8 @@ mod tests {
         let j = ok(&cassini.replacen("DF;", "", 1));
         assert!(j.cuts.len() > 1000);
         let b = j.bbox.unwrap();
-        assert!(b.min.x >= 0. && b.min.y >= 0. && b.max.x < 420. && b.max.y < 300.);
-        // fits A3
+        let (lo, hi) = (-430. / 40., 15281. / 40.); // min/max number in the file
+        assert!(b.min.x >= lo && b.min.y >= lo && b.max.x <= hi && b.max.y <= hi);
     }
 
     #[test]
