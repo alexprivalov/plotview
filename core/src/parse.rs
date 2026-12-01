@@ -67,6 +67,15 @@ impl Scanner<'_> {
         }
     }
 
+    fn skip_whitespace(&mut self) {
+        self.skip_while(|c| c.is_ascii_whitespace());
+    }
+
+    /// Whitespace and empty commands (lone ';') between commands.
+    fn skip_separators(&mut self) {
+        self.skip_while(|c| c.is_ascii_whitespace() || c == b';');
+    }
+
     fn error(&self, kind: ErrorKind, offset: usize, what: impl Display) -> ParseError {
         let message = format!("{what} at byte {offset}");
         ParseError {
@@ -98,7 +107,7 @@ impl Scanner<'_> {
     fn commands(mut self) -> Result<Vec<Cmd>, ParseError> {
         let mut cmds = Vec::new();
         loop {
-            self.skip_while(|c| c.is_ascii_whitespace() || c == b';');
+            self.skip_separators();
             if self.peek().is_none() {
                 return Ok(cmds);
             }
@@ -137,7 +146,7 @@ impl Scanner<'_> {
     /// Comma-separated integers up to and including ';'.
     fn params(&mut self) -> Result<Vec<i32>, ParseError> {
         let mut params = Vec::new();
-        self.skip_while(|c| c.is_ascii_whitespace());
+        self.skip_whitespace();
         loop {
             match self.peek() {
                 Some(b';') => {
@@ -148,13 +157,13 @@ impl Scanner<'_> {
                 Some(_) if self.at_mnemonic() => return Err(self.missing_terminator()),
                 Some(b',') if !params.is_empty() => {
                     self.pos += 1;
-                    self.skip_while(|c| c.is_ascii_whitespace());
+                    self.skip_whitespace();
                     params.push(self.number()?);
                 }
                 _ if params.is_empty() => params.push(self.number()?),
                 _ => return Err(self.unexpected()),
             }
-            self.skip_while(|c| c.is_ascii_whitespace());
+            self.skip_whitespace();
         }
     }
 
