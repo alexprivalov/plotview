@@ -12,8 +12,13 @@ jobs:
       QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'  # has wheels for aqt's deps; 3.15 builds them from source
       - uses: jurplel/install-qt-action@v4
         with:
+          setup-python: false
+          archives: qtbase
           version: 6.10.1  # 6.8.3 links AGL (gone in Xcode 26); 6.11+ uses a repo layout aqt can't read
           cache: true
       - run: cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings
